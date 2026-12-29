@@ -50,6 +50,13 @@ func (bytes *Bytes) ParseTagAndLength() (ret TagAndLength, err error) {
 	return
 }
 
+func (bytes *Bytes) PreviewTagAndLength() (tagAndLength TagAndLength, err error) {
+	previousOffset := bytes.offset // Save offset
+	tagAndLength, err = bytes.ParseTagAndLength()
+	bytes.offset = previousOffset // Restore offset
+	return
+}
+
 func (bytes *Bytes) ReadSubBytes(class int, tag int, callback func(bytes *Bytes) error) (err error) {
 	// Check tag
 	tagAndLength, err := bytes.ParseTagAndLength()
@@ -134,7 +141,6 @@ func (bytes *Bytes) writeBytes(b []byte) (size int) {
 	return
 }
 
-//
 // Parse tag, length and read the a primitive value
 // Supported types are:
 // - boolean
@@ -147,7 +153,6 @@ func (bytes *Bytes) writeBytes(b []byte) (size int) {
 // - class: the expected class value(classUniversal, classApplication, classContextSpecific)
 // - tag: the expected tag value
 // - typeTag: the real primitive type to parse (tagBoolean, tagInteger, tagEnym, tagUTF8String, tagOctetString)
-//
 func (bytes *Bytes) ReadPrimitiveSubBytes(class int, tag int, typeTag int) (value interface{}, err error) {
 	// Check tag
 	tagAndLength, err := bytes.ParseTagAndLength()
