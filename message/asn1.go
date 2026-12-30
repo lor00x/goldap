@@ -40,8 +40,8 @@ var tagNames = map[int]string{
 	tagInteger:     "INTEGER",
 	tagOctetString: "OCTET STRING",
 	tagEnum:        "ENUM",
-	tagSequence: "SEQUENCE",
-	tagSet:      "SET",
+	tagSequence:    "SEQUENCE",
+	tagSet:         "SET",
 }
 
 const (
@@ -223,19 +223,23 @@ func parseInt64(bytes []byte) (ret int64, err error) {
 	return
 }
 
-func sizeInt64(i int64) (size int) {
-	for ; i != 0 || size == 0; i >>= 8 {
-		size++
+func sizeInt64(i int64) int {
+	n := 1
+	for i > 127 || i < -128 {
+		n++
+		i >>= 8
 	}
-	return
+	return n
 }
 
-func writeInt64(bytes *Bytes, i int64) (size int) {
-	for ; i != 0 || size == 0; i >>= 8 { // Write at least one byte even if the value is 0
-		bytes.writeBytes([]byte{byte(i)})
-		size++
+func writeInt64(bytes *Bytes, i int64) int {
+	n := sizeInt64(i)
+	buf := [8]byte{}
+	for j := range n {
+		buf[j] = byte(i >> uint((n-1-j)*8))
 	}
-	return
+	bytes.writeBytes(buf[:n])
+	return n
 }
 
 // parseInt treats the given bytes as a big-endian, signed integer and returns
@@ -696,13 +700,18 @@ func sizeTagAndLength(tag int, length int) (size int) {
 	}
 	// Compute the size of the length using the definite form
 	// http://en.wikipedia.org/wiki/X.690#The_definite_form
-	size += 1
 	if length >= 128 {
-		size += 1
-		for length > 255 {
-			size++
-			length >>= 8
+		// Long form
+		n := 1
+		l := int64(length)
+		for l > 255 {
+			n++
+			l >>= 8
 		}
+		size += 1 + n
+	} else {
+		// Short form
+		size += 1
 	}
 	return
 }
@@ -713,9 +722,19 @@ func writeTagAndLength(bytes *Bytes, t TagAndLength) (size int) {
 		panic("Can't have a negative length")
 
 	} else if t.Length >= 128 {
-		lengthBytes := writeInt64(bytes, int64(t.Length))
-		bytes.writeBytes([]byte{byte(0x80 | byte(lengthBytes))})
-		size += lengthBytes + 1
+		// Use unsigned write for length (always minimal, no sign bit needed)
+		l := int64(t.Length)
+		n := 0
+		for {
+			bytes.writeBytes([]byte{byte(l)})
+			n++
+			l >>= 8
+			if l == 0 {
+				break
+			}
+		}
+		bytes.writeBytes([]byte{byte(0x80 | byte(n))})
+		size += n + 1
 
 	} else if t.Length < 128 {
 		size += bytes.writeBytes([]byte{byte(t.Length)})

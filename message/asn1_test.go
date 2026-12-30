@@ -1,6 +1,8 @@
 package message
 
 import (
+	"bytes"
+	"fmt"
 	"testing"
 )
 
@@ -125,6 +127,55 @@ func TestParseTagAndLength(t *testing.T) {
 				gotTag.Tag != tt.wantTag.Tag ||
 				gotTag.Length != tt.wantTag.Length {
 				t.Errorf("tag: got %+v, want %+v", gotTag, tt.wantTag)
+			}
+		})
+	}
+}
+
+func TestInt64Encoding(t *testing.T) {
+	tests := []struct {
+		val      int64
+		wantSize int
+		wantHex  []byte
+	}{
+		{0, 1, []byte{0x00}},
+		{127, 1, []byte{0x7f}},
+		{128, 2, []byte{0x00, 0x80}},
+		{255, 2, []byte{0x00, 0xff}},
+		{256, 2, []byte{0x01, 0x00}},
+		{-1, 1, []byte{0xff}},
+		{-128, 1, []byte{0x80}},
+		{-129, 2, []byte{0xff, 0x7f}},
+		{12345, 2, []byte{0x30, 0x39}},
+		{-12345, 2, []byte{0xcf, 0xc7}},
+		{50000, 3, []byte{0x00, 0xc3, 0x50}},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("val_%d", tt.val), func(t *testing.T) {
+			// Test size
+			gotSize := sizeInt64(tt.val)
+			if gotSize != tt.wantSize {
+				t.Errorf("sizeInt64(%d): got %d, want %d", tt.val, gotSize, tt.wantSize)
+			}
+
+			// Test write
+			b := NewBytes(gotSize, make([]byte, gotSize))
+			written := writeInt64(b, tt.val)
+			if written != tt.wantSize {
+				t.Errorf("writeInt64(%d) return size: got %d, want %d", tt.val, written, tt.wantSize)
+			}
+			if !bytes.Equal(b.Bytes(), tt.wantHex) {
+				t.Errorf("writeInt64(%d) bytes: got %x, want %x", tt.val, b.Bytes(), tt.wantHex)
+			}
+
+			// Test round-trip
+			back, err := parseInt64(b.Bytes())
+			if err != nil {
+				t.Errorf("parseInt64 after write(%d): %v", tt.val, err)
+			}
+			if back != tt.val {
+				t.Errorf("round-trip failed for %d: got %d", tt.val, back)
 			}
 		})
 	}
