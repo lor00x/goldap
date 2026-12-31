@@ -20,35 +20,39 @@ func (m *MatchingRuleAssertion) readComponents(bytes *Bytes) (err error) {
 	if err != nil {
 		return LdapError{fmt.Sprintf("readComponents: %s", err.Error())}
 	}
+
 	err = m.readType(bytes)
 	if err != nil {
 		return LdapError{fmt.Sprintf("readComponents: %s", err.Error())}
 	}
-	m.matchValue, err = readTaggedAssertionValue(bytes, classContextSpecific, TagMatchingRuleAssertionMatchValue)
+
+	err = m.readMatchValue(bytes)
 	if err != nil {
 		return LdapError{fmt.Sprintf("readComponents: %s", err.Error())}
 	}
-	if bytes.HasMoreData() {
-		var tagAndLength TagAndLength
-		tagAndLength, err = bytes.PreviewTagAndLength()
-		if err != nil {
-			return LdapError{fmt.Sprintf("readComponents: %s", err.Error())}
-		}
-		if tagAndLength.Tag == TagMatchingRuleAssertionDnAttributes {
-			m.dnAttributes, err = readTaggedBOOLEAN(bytes, classContextSpecific, TagMatchingRuleAssertionDnAttributes)
-			if err != nil {
-				return LdapError{fmt.Sprintf("readComponents: %s", err.Error())}
-			}
-		}
+
+	err = m.readDnAttributes(bytes)
+	if err != nil {
+		return LdapError{fmt.Sprintf("readComponents: %s", err.Error())}
 	}
+
+	if bytes.HasMoreData() {
+		return LdapError{"readComponents: trailing data in MatchingRuleAssertion"}
+	}
+
 	return
 }
 func (m *MatchingRuleAssertion) readMatchingRule(bytes *Bytes) (err error) {
+	if !bytes.HasMoreData() {
+		return nil
+	}
+
 	var tagAndLength TagAndLength
 	tagAndLength, err = bytes.PreviewTagAndLength()
 	if err != nil {
 		return LdapError{fmt.Sprintf("readMatchingRule: %s", err.Error())}
 	}
+
 	if tagAndLength.Tag == TagMatchingRuleAssertionMatchingRule {
 		var matchingRule MatchingRuleId
 		matchingRule, err = readTaggedMatchingRuleId(bytes, classContextSpecific, TagMatchingRuleAssertionMatchingRule)
@@ -57,14 +61,20 @@ func (m *MatchingRuleAssertion) readMatchingRule(bytes *Bytes) (err error) {
 		}
 		m.matchingRule = matchingRule.Pointer()
 	}
+
 	return
 }
+
 func (m *MatchingRuleAssertion) readType(bytes *Bytes) (err error) {
+	if !bytes.HasMoreData() {
+		return nil
+	}
 	var tagAndLength TagAndLength
 	tagAndLength, err = bytes.PreviewTagAndLength()
 	if err != nil {
 		return LdapError{fmt.Sprintf("readType: %s", err.Error())}
 	}
+
 	if tagAndLength.Tag == TagMatchingRuleAssertionType {
 		var attributedescription AttributeDescription
 		attributedescription, err = readTaggedAttributeDescription(bytes, classContextSpecific, TagMatchingRuleAssertionType)
@@ -73,8 +83,42 @@ func (m *MatchingRuleAssertion) readType(bytes *Bytes) (err error) {
 		}
 		m.type_ = &attributedescription
 	}
+
 	return
 }
+
+func (m *MatchingRuleAssertion) readMatchValue(bytes *Bytes) (err error) {
+	if !bytes.HasMoreData() {
+		return LdapError{"readMatchValue: matchValue is required"}
+	}
+	m.matchValue, err = readTaggedAssertionValue(bytes, classContextSpecific, TagMatchingRuleAssertionMatchValue)
+	if err != nil {
+		return LdapError{fmt.Sprintf("readComponents: %s", err.Error())}
+	}
+	return
+}
+
+func (m *MatchingRuleAssertion) readDnAttributes(bytes *Bytes) (err error) {
+	if !bytes.HasMoreData() {
+		return nil
+	}
+
+	var tagAndLength TagAndLength
+	tagAndLength, err = bytes.PreviewTagAndLength()
+	if err != nil {
+		return err
+	}
+
+	if tagAndLength.Tag == TagMatchingRuleAssertionDnAttributes {
+		m.dnAttributes, err = readTaggedBOOLEAN(bytes, classContextSpecific, TagMatchingRuleAssertionDnAttributes)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (m MatchingRuleAssertion) writeTagged(bytes *Bytes, class int, tag int) (size int) {
 	if m.dnAttributes != BOOLEAN(false) {
 		size += m.dnAttributes.writeTagged(bytes, classContextSpecific, TagMatchingRuleAssertionDnAttributes)
@@ -107,6 +151,7 @@ func (m MatchingRuleAssertion) write(bytes *Bytes) (size int) {
 func (m MatchingRuleAssertion) size() (size int) {
 	return m.sizeTagged(tagSequence)
 }
+
 func (m MatchingRuleAssertion) sizeTagged(tag int) (size int) {
 	if m.matchingRule != nil {
 		size += m.matchingRule.sizeTagged(TagMatchingRuleAssertionMatchingRule)
